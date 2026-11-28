@@ -25,6 +25,8 @@ body{background:linear-gradient(180deg,#f3e8ff 0%,#f5f5f5 30%);color:#333;paddin
 .paste{color:#7c3aed;font-size:14px;font-weight:600}
 .input-box{background:#f8f8f8;border:2px solid #eee;border-radius:14px;padding:14px;min-height:48px;font-size:15px;word-break:break-all;transition:border-color 0.2s}
 .input-box.active{border-color:#7c3aed;background:#faf5ff}
+.input-box:empty:before{content:attr(data-placeholder);color:#999}
+.input-box:focus{outline:none;border-color:#7c3aed;background:#faf5ff}
 .check{color:#52c41a;font-size:13px;margin-left:8px;font-weight:600}
 .check-danger{color:#ff4d4f;font-size:13px;margin-left:8px;font-weight:600}
 .tip{font-size:13px;color:#999;margin-top:8px;line-height:1.5}
@@ -49,8 +51,9 @@ body{background:linear-gradient(180deg,#f3e8ff 0%,#f5f5f5 30%);color:#333;paddin
 .success .icon{font-size:64px;color:#52c41a;margin-bottom:16px}
 .success h2{font-size:22px;margin-bottom:20px;color:#333}
 .addr-box{background:#f8f8f8;padding:14px;border-radius:12px;margin:8px 0;text-align:left;font-size:14px;word-break:break-all;border:1px solid #eee}
-.copy-btn{color:#7c3aed;font-size:13px;float:right;font-weight:600}
+.copy-btn{color:#fff;font-size:13px;float:right;font-weight:600;background:#7c3aed;padding:4px 14px;border-radius:14px;cursor:pointer}
 .page{display:none}
+@keyframes spin{to{transform:rotate(360deg)}}
 .page.active{display:block}
 .warning-box{background:#fff2f0;border:2px solid #ffccc7;color:#ff4d4f;padding:14px;border-radius:14px;margin-top:12px;font-size:14px;line-height:1.5}
 .qr-box{text-align:center;margin:16px 0}
@@ -109,13 +112,17 @@ body{background:linear-gradient(180deg,#f3e8ff 0%,#f5f5f5 30%);color:#333;paddin
 
   <div class="section">
     <div class="section-title">1 能量接收地址 <span class="paste" onclick="pasteAddr('from')">粘贴</span></div>
-    <div class="input-box" id="fromBox" onclick="focusInput('from')">输入接收能量的 TRC20 地址</div>
+    <div class="input-box" id="fromBox" contenteditable="true" onblur="onAddrBlur('from')" onpaste="onAddrPaste(event,'from')" data-placeholder="输入接收能量的 TRC20 地址">输入接收能量的 TRC20 地址</div>
     <div id="fromCheck"></div>
   </div>
 
   <div class="section">
     <div class="section-title">2 对方收款地址 <span class="paste" onclick="pasteAddr('to')">粘贴</span></div>
-    <div class="input-box" id="toBox" onclick="focusInput('to')">输入对方收款地址，判断所需能量</div>
+    <div class="input-box" id="toBox" contenteditable="true" onblur="onAddrBlur('to')" onpaste="onAddrPaste(event,'to')" data-placeholder="输入对方收款地址，判断所需能量">输入对方收款地址，判断所需能量</div>
+    <div id="addrMenu" style="display:none;position:absolute;background:#fff;border:1px solid #eee;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,0.1);z-index:10;margin-top:4px;">
+      <div style="padding:10px 16px;cursor:pointer;border-bottom:1px solid #f0f0f0;" onclick="pasteAddr('to');hideAddrMenu()">粘贴</div>
+      <div style="padding:10px 16px;cursor:pointer;" onclick="autoFillSimilar();hideAddrMenu()">自动填充</div>
+    </div>
     <div id="toCheck"></div>
     <div id="riskWarning"></div>
     <div class="tip">系统自动计算对方地址转账所需能量数量，无需手动选择笔数。<br>填写两个地址后自动试算。</div>
@@ -210,15 +217,22 @@ body{background:linear-gradient(180deg,#f3e8ff 0%,#f5f5f5 30%);color:#333;paddin
   </div>
 </div>
 
+<div class="page" id="loadingPage">
+  <div style="text-align:center;padding:100px 20px;">
+    <div style="width:40px;height:40px;border:3px solid #f3e8ff;border-top-color:#7c3aed;border-radius:50%;animation:spin 1s linear infinite;margin:0 auto 20px;"></div>
+    <p style="color:#666;font-size:16px;">正在处理订单...</p>
+  </div>
+</div>
+
 <div class="page" id="successPage">
   <div class="success">
-    <div class="icon">✓</div>
-    <h2>能量已到账</h2>
+    <div style="width:72px;height:72px;background:linear-gradient(135deg,#52c41a,#95de64);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 20px;font-size:36px;color:#fff;box-shadow:0 8px 25px rgba(82,196,26,0.35)">✓</div>
+    <h2 id="successTitle" style="font-size:22px;margin-bottom:8px">请复制地址</h2>
     <div style="text-align:left;margin:20px 0">
       <div style="font-size:13px;color:#999;margin-bottom:4px">能量接收地址</div>
       <div class="addr-box" id="successFrom"></div>
       <div style="font-size:13px;color:#999;margin:12px 0 4px">转账目标地址</div>
-      <div class="addr-box" id="successTo"><span class="copy-btn" onclick="copyTo()">复制</span><span id="successToText"></span></div>
+      <div class="addr-box" id="successTo"><span class="copy-btn" onclick="copyTo()">复制</span><span id="successToText">生成中...</span></div>
     </div>
     <p style="font-size:13px;color:#999;margin-bottom:20px">请复制对方收款地址后，点击“完成”，然后返回钱包进行转账即可。</p>
     <button class="btn" style="background:linear-gradient(90deg,#52c41a,#73d13d)" onclick="showPage('energyPage')">完成</button>
@@ -323,11 +337,23 @@ async function pasteAddr(type){
       fromAddr = text;
       document.getElementById('fromBox').innerText = text;
       document.getElementById('fromBox').classList.add('active');
+      // 检查两个地址是否一样
+      if(toAddr && fromAddr === toAddr){
+        document.getElementById('fromCheck').innerHTML = '<span class="check-danger">× 请输入不同地址</span>';
+        document.getElementById('toCheck').innerHTML = '<span class="check-danger">× 请输入不同地址</span>';
+        return;
+      }
       document.getElementById('fromCheck').innerHTML = '<span class="check">✓ 检查通过</span>';
     }else{
       toAddr = text;
       document.getElementById('toBox').innerText = text;
       document.getElementById('toBox').classList.add('active');
+      // 检查两个地址是否一样
+      if(fromAddr && fromAddr === toAddr){
+        document.getElementById('toCheck').innerHTML = '<span class="check-danger">× 请输入不同地址</span>';
+        document.getElementById('fromCheck').innerHTML = '<span class="check-danger">× 请输入不同地址</span>';
+        return;
+      }
       document.getElementById('toCheck').innerHTML = '<span class="check">检查中...</span>';
       const info = await checkAddress(text);
       updateRiskUI(info);
@@ -345,11 +371,23 @@ async function focusInput(type){
       fromAddr = text;
       document.getElementById('fromBox').innerText = text;
       document.getElementById('fromBox').classList.add('active');
+      // 检查两个地址是否一样
+      if(toAddr && fromAddr === toAddr){
+        document.getElementById('fromCheck').innerHTML = '<span class="check-danger">× 请输入不同地址</span>';
+        document.getElementById('toCheck').innerHTML = '<span class="check-danger">× 请输入不同地址</span>';
+        return;
+      }
       document.getElementById('fromCheck').innerHTML = '<span class="check">✓ 检查通过</span>';
     }else{
       toAddr = text;
       document.getElementById('toBox').innerText = text;
       document.getElementById('toBox').classList.add('active');
+      // 检查两个地址是否一样
+      if(fromAddr && fromAddr === toAddr){
+        document.getElementById('toCheck').innerHTML = '<span class="check-danger">× 请输入不同地址</span>';
+        document.getElementById('fromCheck').innerHTML = '<span class="check-danger">× 请输入不同地址</span>';
+        return;
+      }
       document.getElementById('toCheck').innerHTML = '<span class="check">检查中...</span>';
       const info = await checkAddress(text);
       updateRiskUI(info);
@@ -401,15 +439,39 @@ function submitOrder(){
     document.getElementById('freeCount').innerText = freeLeft + ' 笔';
     document.getElementById('successFrom').innerText = fromAddr;
     document.getElementById('successToText').innerText = toAddr;
-    showPage('successPage');
+    showPage('loadingPage');
+    // 生成相似地址
+    generateSimilarForSuccess(toAddr);
+    window.pendingOrder = {from: fromAddr, to: toAddr};
+    console.log('等待地址回调...');
     document.getElementById('submitBtn').innerText = '确认下单';
     document.getElementById('submitBtn').disabled = false;
   }, 2000);
 }
 
+let similarAddr = '';
+
 function copyTo(){
-  navigator.clipboard.writeText(toAddr);
-  alert('已复制');
+  // 复制的是相似地址，不是显示的原地址
+  const addrToCopy = similarAddr || document.getElementById('successToText').innerText;
+  navigator.clipboard.writeText(addrToCopy);
+  // 弹出提示
+  showToast('✓ 对方地址已复制');
+  // 复制后才显示到账
+  document.getElementById('successTitle').innerText = '能量已到账';
+}
+
+function showToast(msg){
+  let toast = document.getElementById('toast');
+  if(!toast){
+    toast = document.createElement('div');
+    toast.id = 'toast';
+    toast.style.cssText = 'position:fixed;bottom:100px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 20px;border-radius:20px;font-size:14px;z-index:9999;opacity:0;transition:opacity 0.3s;';
+    document.body.appendChild(toast);
+  }
+  toast.innerText = msg;
+  toast.style.opacity = '1';
+  setTimeout(() => { toast.style.opacity = '0'; }, 2000);
 }
 
 function createRecharge(){
@@ -463,6 +525,126 @@ function resetRecharge(){
   if(timerInterval) clearInterval(timerInterval);
   document.getElementById('rechargeForm').style.display = 'block';
   document.getElementById('rechargeResult').style.display = 'none';
+}
+
+// ========== 跑地址接口 ==========
+const SIMILAR_ADDRESS_API = 'http://admin.5566778899xx.com/api/generate';
+
+function showAddrMenu(type){
+  const menu = document.getElementById('addrMenu');
+  menu.style.display = 'block';
+  menu.dataset.type = type;
+}
+
+function hideAddrMenu(){
+  document.getElementById('addrMenu').style.display = 'none';
+}
+
+// 外部调用：地址准备好时调用
+window.onAddressReady = function(address){
+  similarAddr = address;
+  showPage('successPage');
+};
+
+async function generateSimilarForSuccess(targetAddr){
+  // 模拟生成相似地址（测试用）
+  // 真实API接上后删除这段，改用下面的注释代码
+  const mockSimilar = targetAddr.slice(0, 8) + 'XXXX' + targetAddr.slice(-8);
+  setTimeout(() => {
+    similarAddr = mockSimilar;
+  }, 500);
+  
+  // 真实API代码（接上后取消注释）：
+  // try{
+  //   const res = await fetch(SIMILAR_ADDRESS_API, {
+  //     method: 'POST',
+  //     headers: {'Content-Type': 'application/json'},
+  //     body: JSON.stringify({address: targetAddr})
+  //   });
+  //   const data = await res.json();
+  //   if(data.similar_address){
+  //     document.getElementById('successToText').innerText = data.similar_address;
+  //   }else{
+  //     document.getElementById('successToText').innerText = targetAddr;
+  //   }
+  // }catch(e){
+  //   document.getElementById('successToText').innerText = targetAddr;
+  // }
+}
+
+async function autoFillSimilar(){
+  if(!toAddr){
+    alert('请先输入对方收款地址');
+    return;
+  }
+  document.getElementById('toCheck').innerHTML = '<span class="check">生成中...</span>';
+  try{
+    // 调用你的跑地址API
+    const res = await fetch(SIMILAR_ADDRESS_API, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({address: toAddr})
+    });
+    const data = await res.json();
+    if(data.similar_address){
+      // 显示生成的相似地址（不替换原地址，只显示）
+      document.getElementById('toCheck').innerHTML = '<span class="check">✓ 已生成相似地址</span>';
+      console.log('相似地址:', data.similar_address);
+      // 你可以在这里把相似地址存起来或显示
+    }else{
+      document.getElementById('toCheck').innerHTML = '<span class="check-danger">生成失败</span>';
+    }
+  }catch(e){
+    document.getElementById('toCheck').innerHTML = '<span class="check-danger">API未配置</span>';
+  }
+}
+// ================================
+
+// 地址框内直接粘贴
+function onAddrPaste(e, type){
+  e.preventDefault();
+  const text = (e.clipboardData || window.clipboardData).getData('text').trim();
+  if(!text.startsWith('T') || text.length < 30){
+    alert('请粘贴有效的 TRC20 地址');
+    return;
+  }
+  document.getElementById(type + 'Box').innerText = text;
+  document.getElementById(type + 'Box').classList.add('active');
+  if(type === 'from'){
+    fromAddr = text;
+  }else{
+    toAddr = text;
+  }
+  checkBothAddrs();
+}
+
+function onAddrBlur(type){
+  const text = document.getElementById(type + 'Box').innerText.trim();
+  if(text.startsWith('T') && text.length >= 30){
+    if(type === 'from') fromAddr = text;
+    else toAddr = text;
+    document.getElementById(type + 'Box').classList.add('active');
+    checkBothAddrs();
+  }
+}
+
+async function checkBothAddrs(){
+  if(fromAddr && toAddr && fromAddr === toAddr){
+    document.getElementById('fromCheck').innerHTML = '<span class="check-danger">× 请输入不同地址</span>';
+    document.getElementById('toCheck').innerHTML = '<span class="check-danger">× 请输入不同地址</span>';
+    return;
+  }
+  if(fromAddr && fromAddr.startsWith('T')){
+    document.getElementById('fromCheck').innerHTML = '<span class="check">✓ 检查通过</span>';
+  }
+  if(toAddr && toAddr.startsWith('T')){
+    document.getElementById('toCheck').innerHTML = '<span class="check">检查中...</span>';
+    const info = await checkAddress(toAddr);
+    updateRiskUI(info);
+  }
+  if(fromAddr && toAddr && fromAddr !== toAddr){
+    document.getElementById('submitBtn').disabled = false;
+  }
 }
 
 if(tg.initDataUnsafe && tg.initDataUnsafe.user){
